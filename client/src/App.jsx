@@ -1,201 +1,200 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  ArrowUpRight,
+  Bell,
   Bug,
   CheckCircle2,
-  ChevronDown,
   CircleDot,
-  Clock3,
+  Command,
+  Download,
+  FolderPlus,
+  Kanban,
   LayoutDashboard,
   ListFilter,
   LoaderCircle,
+  LogIn,
+  LogOut,
   Menu,
-  Pencil,
   Plus,
   Search,
   Trash2,
+  User,
+  UserPlus,
   X,
 } from 'lucide-react'
-import { createIssue, deleteIssue, getIssues, updateIssue } from './services/issues'
+import {
+  addComment,
+  bulkUpdateIssues,
+  createIssue,
+  createProject,
+  deleteComment,
+  deleteIssue,
+  fetchMe,
+  fetchTeamMembers,
+  getIssues,
+  getNotifications,
+  getProjects,
+  getStoredToken,
+  markAllNotificationsRead,
+  markNotificationRead,
+  setStoredToken,
+  updateIssue,
+} from './services/issues'
+import { DashboardOverview } from './components/DashboardOverview'
+import { IssueTable } from './components/IssueTable'
+import { KanbanBoard } from './components/KanbanBoard'
+import { IssueModal } from './components/IssueModal'
+import { IssueDetailDrawer } from './components/IssueDetailDrawer'
+import { AuthModal } from './components/AuthModal'
+import { ProjectModal } from './components/ProjectModal'
+import { NotificationsPopover } from './components/NotificationsPopover'
+import { CommandPalette } from './components/CommandPalette'
+import {
+  DEFAULT_TEAM,
+  exportIssuesToCsv,
+  getErrorMessage,
+  getInitials,
+  getIssueKey,
+  PRIORITIES,
+  PRIORITY_RANK,
+  SORT_OPTIONS,
+  STATUSES,
+  toDateInput,
+  TYPES,
+} from './utils/issues'
 import './App.css'
 
-const STATUSES = ['Open', 'In Progress', 'Resolved']
-const PRIORITIES = ['Low', 'Medium', 'High']
-const emptyDraft = { title: '', description: '', priority: 'Medium', status: 'Open' }
+const TEAM_STORAGE_KEY = 'devtrack_team_members'
+const USER_STORAGE_KEY = 'devtrack_current_user'
 
-function formatDate(value) {
-  return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' }).format(
-    new Date(value),
-  )
-}
-
-function getErrorMessage(error) {
-  return error.response?.data?.message || 'Something went wrong. Please try again.'
-}
-
-function IssueTable({ issues, onOpen, onStatusChange }) {
-  if (!issues.length) {
-    return (
-      <div className="empty-state">
-        <span className="empty-icon"><Bug size={22} /></span>
-        <h3>No issues to show</h3>
-        <p>Try adjusting your filters, or create an issue to get started.</p>
-      </div>
-    )
+function loadStoredTeam() {
+  try {
+    const raw = window.localStorage.getItem(TEAM_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : null
+    if (Array.isArray(parsed) && parsed.length) return parsed
+  } catch {
+    // ignore storage errors
   }
-
-  return (
-    <div className="table-scroll">
-      <table className="issue-table">
-        <thead>
-          <tr>
-            <th>Issue</th>
-            <th>Status</th>
-            <th>Priority</th>
-            <th>Last updated</th>
-            <th aria-label="Actions" />
-          </tr>
-        </thead>
-        <tbody>
-          {issues.map((issue) => (
-            <tr key={issue._id}>
-              <td>
-                <button className="issue-title" onClick={() => onOpen(issue)} type="button">
-                  <span>{issue.title}</span>
-                  <small>#{issue._id.slice(-6).toUpperCase()}</small>
-                </button>
-              </td>
-              <td>
-                <label className={`status-select status-${issue.status.toLowerCase().replaceAll(' ', '-')}`}>
-                  <span className="status-dot" />
-                  <select
-                    aria-label={`Change status for ${issue.title}`}
-                    value={issue.status}
-                    onChange={(event) => onStatusChange(issue, event.target.value)}
-                  >
-                    {STATUSES.map((status) => <option key={status}>{status}</option>)}
-                  </select>
-                  <ChevronDown aria-hidden="true" size={13} />
-                </label>
-              </td>
-              <td><span className={`priority priority-${issue.priority.toLowerCase()}`}>{issue.priority}</span></td>
-              <td className="date-cell">{formatDate(issue.updatedAt)}</td>
-              <td>
-                <button className="icon-button row-open" onClick={() => onOpen(issue)} type="button" aria-label={`View ${issue.title}`}>
-                  <ArrowUpRight size={17} />
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
+  return DEFAULT_TEAM
 }
 
-function IssueModal({ mode, issue, draft, setDraft, onClose, onSubmit, onEdit, onDelete, saving }) {
-  const isForm = mode === 'create' || mode === 'edit'
-  const title = mode === 'create' ? 'Create an issue' : mode === 'edit' ? 'Edit issue' : issue?.title
+function loadStoredUser(team) {
+  try {
+    const stored = window.localStorage.getItem(USER_STORAGE_KEY)
+    if (stored && team.includes(stored)) return stored
+  } catch {
+    // ignore storage errors
+  }
+  return team[0] || 'Pranay'
+}
 
-  return (
-    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section aria-labelledby="modal-title" aria-modal="true" className="modal" role="dialog">
-        <div className="modal-header">
-          <div>
-            <span className="eyebrow">{isForm ? 'ISSUE DETAILS' : `ISSUE #${issue._id.slice(-6).toUpperCase()}`}</span>
-            <h2 id="modal-title">{title}</h2>
-          </div>
-          <button className="icon-button" onClick={onClose} type="button" aria-label="Close dialog"><X size={19} /></button>
-        </div>
-
-        {isForm ? (
-          <form className="issue-form" onSubmit={onSubmit}>
-            <label>
-              Title <span className="required">*</span>
-              <input
-                autoFocus
-                maxLength={120}
-                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-                placeholder="A short, clear summary"
-                required
-                value={draft.title}
-              />
-            </label>
-            <label>
-              Description <span className="required">*</span>
-              <textarea
-                maxLength={5000}
-                onChange={(event) => setDraft({ ...draft, description: event.target.value })}
-                placeholder="What happened? Include steps to reproduce or useful context."
-                required
-                rows={5}
-                value={draft.description}
-              />
-            </label>
-            <div className="form-grid">
-              <label>
-                Priority
-                <select onChange={(event) => setDraft({ ...draft, priority: event.target.value })} value={draft.priority}>
-                  {PRIORITIES.map((priority) => <option key={priority}>{priority}</option>)}
-                </select>
-              </label>
-              <label>
-                Status
-                <select onChange={(event) => setDraft({ ...draft, status: event.target.value })} value={draft.status}>
-                  {STATUSES.map((status) => <option key={status}>{status}</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="modal-actions">
-              <button className="button button-quiet" onClick={onClose} type="button">Cancel</button>
-              <button className="button button-primary" disabled={saving} type="submit">
-                {saving && <LoaderCircle className="spin" size={16} />}
-                {mode === 'create' ? 'Create issue' : 'Save changes'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="issue-detail">
-            <div className="detail-badges">
-              <span className={`status-badge status-${issue.status.toLowerCase().replaceAll(' ', '-')}`}><span className="status-dot" />{issue.status}</span>
-              <span className={`priority priority-${issue.priority.toLowerCase()}`}>{issue.priority} priority</span>
-            </div>
-            <p className="detail-description">{issue.description}</p>
-            <div className="detail-dates">
-              <span>Created <strong>{formatDate(issue.createdAt)}</strong></span>
-              <span>Updated <strong>{formatDate(issue.updatedAt)}</strong></span>
-            </div>
-            <div className="modal-actions">
-              <button className="button button-danger-quiet" onClick={() => onDelete(issue)} type="button"><Trash2 size={16} /> Delete</button>
-              <div className="action-spacer" />
-              <button className="button button-quiet" onClick={onClose} type="button">Close</button>
-              <button className="button button-primary" onClick={() => onEdit(issue)} type="button"><Pencil size={15} /> Edit issue</button>
-            </div>
-          </div>
-        )}
-      </section>
-    </div>
-  )
+const emptyDraft = {
+  project: '',
+  title: '',
+  description: '',
+  type: 'Bug',
+  priority: 'Medium',
+  status: 'Open',
+  assignee: '',
+  environment: '',
+  stepsToReproduce: '',
+  labels: [],
+  dueDate: '',
 }
 
 function App() {
+  const [authUser, setAuthUser] = useState(null)
+  const [showAuthModal, setShowAuthModal] = useState(false)
+  const [projects, setProjects] = useState([])
+  const [activeProjectId, setActiveProjectId] = useState('')
+  const [showProjectModal, setShowProjectModal] = useState(false)
+  const [creatingProject, setCreatingProject] = useState(false)
+
   const [issues, setIssues] = useState([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [page, setPage] = useState('dashboard')
+
+  const [page, setPage] = useState('dashboard') // dashboard | mine | issues | board
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [priorityFilter, setPriorityFilter] = useState('')
-  const [modalMode, setModalMode] = useState(null)
-  const [selectedIssue, setSelectedIssue] = useState(null)
+  const [typeFilter, setTypeFilter] = useState('')
+  const [assigneeFilter, setAssigneeFilter] = useState('')
+  const [sortBy, setSortBy] = useState('updated')
+
+  const [selectedIds, setSelectedIds] = useState([])
+  const [modalMode, setModalMode] = useState(null) // 'create' | 'edit' | null
+  const [selectedIssueId, setSelectedIssueId] = useState(null)
   const [draft, setDraft] = useState(emptyDraft)
   const [notice, setNotice] = useState(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  const loadIssues = useCallback(async () => {
+  const [notifications, setNotifications] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [showNotifs, setShowNotifs] = useState(false)
+  const [showPalette, setShowPalette] = useState(false)
+
+  const [team, setTeam] = useState(loadStoredTeam)
+  const [guestUser, setGuestUser] = useState(() => loadStoredUser(loadStoredTeam()))
+  const [addingMember, setAddingMember] = useState(false)
+  const [newMemberName, setNewMemberName] = useState('')
+
+  const currentUser = authUser?.name || guestUser
+  const isReadOnly = authUser?.role === 'Viewer'
+
+  useEffect(() => {
     try {
-      setIssues(await getIssues())
+      window.localStorage.setItem(TEAM_STORAGE_KEY, JSON.stringify(team))
+    } catch {
+      // ignore storage errors
+    }
+  }, [team])
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(USER_STORAGE_KEY, guestUser)
+    } catch {
+      // ignore storage errors
+    }
+  }, [guestUser])
+
+  // Keyboard shortcuts: Cmd/Ctrl + K for Command Palette, C for new issue
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setShowPalette((open) => !open)
+        return
+      }
+      const tag = event.target?.tagName?.toLowerCase()
+      const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select'
+      if (!isTyping && !modalMode && !showAuthModal && !showProjectModal && !showPalette && event.key === 'c') {
+        event.preventDefault()
+        if (!isReadOnly) {
+          setDraft({ ...emptyDraft, project: activeProjectId || projects[0]?._id || '', status: 'Open' })
+          setModalMode('create')
+        }
+      }
+      if (event.key === 'Escape') {
+        setShowNotifs(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [activeProjectId, projects, modalMode, showAuthModal, showProjectModal, showPalette, isReadOnly])
+
+  const loadWorkspaceData = useCallback(async () => {
+    try {
+      const [issueItems, projectItems, teamItems] = await Promise.all([
+        getIssues(),
+        getProjects().catch(() => []),
+        fetchTeamMembers().catch(() => []),
+      ])
+      setIssues(issueItems)
+      setProjects(projectItems)
+      if (teamItems.length > 0) {
+        setTeam((prev) => Array.from(new Set([...prev, ...teamItems.map((u) => u.name)])))
+      }
       setLoadError(false)
     } catch (error) {
       setLoadError(true)
@@ -205,12 +204,29 @@ function App() {
     }
   }, [])
 
+  // Check existing JWT session and load workspace data on boot
   useEffect(() => {
     let active = true
-    getIssues()
-      .then((items) => {
+    if (getStoredToken()) {
+      fetchMe()
+        .then((user) => {
+          if (active) setAuthUser(user)
+        })
+        .catch(() => setStoredToken(null))
+    }
+
+    Promise.all([
+      getIssues(),
+      getProjects().catch(() => []),
+      fetchTeamMembers().catch(() => []),
+    ])
+      .then(([issueItems, projectItems, teamItems]) => {
         if (!active) return
-        setIssues(items)
+        setIssues(issueItems)
+        setProjects(projectItems)
+        if (teamItems.length > 0) {
+          setTeam((prev) => Array.from(new Set([...prev, ...teamItems.map((u) => u.name)])))
+        }
         setLoadError(false)
       })
       .catch((error) => {
@@ -221,54 +237,206 @@ function App() {
       .finally(() => {
         if (active) setLoading(false)
       })
+
     return () => { active = false }
   }, [])
 
+  const refreshNotifications = useCallback(async () => {
+    try {
+      const data = await getNotifications(currentUser)
+      setNotifications(data.notifications || [])
+      setUnreadCount(data.unreadCount || 0)
+    } catch {
+      // silent failure for background notifications
+    }
+  }, [currentUser])
+
+  useEffect(() => {
+    let active = true
+    getNotifications(currentUser)
+      .then((data) => {
+        if (!active) return
+        setNotifications(data.notifications || [])
+        setUnreadCount(data.unreadCount || 0)
+      })
+      .catch(() => {
+        // silent failure for background notifications
+      })
+    return () => { active = false }
+  }, [currentUser, issues.length])
+
   async function retryLoadingIssues() {
     setLoading(true)
-    await loadIssues()
+    await loadWorkspaceData()
   }
-
-  const filteredIssues = useMemo(() => {
-    const term = search.trim().toLowerCase()
-    return issues.filter((issue) =>
-      (!term || issue.title.toLowerCase().includes(term)) &&
-      (!statusFilter || issue.status === statusFilter) &&
-      (!priorityFilter || issue.priority === priorityFilter),
-    )
-  }, [issues, priorityFilter, search, statusFilter])
-
-  const counts = useMemo(() => ({
-    total: issues.length,
-    open: issues.filter((issue) => issue.status === 'Open').length,
-    inProgress: issues.filter((issue) => issue.status === 'In Progress').length,
-    resolved: issues.filter((issue) => issue.status === 'Resolved').length,
-  }), [issues])
 
   function showNotice(type, text) {
     setNotice({ type, text })
-    window.setTimeout(() => setNotice(null), 4000)
+    window.setTimeout(() => {
+      setNotice((prev) => (prev?.text === text ? null : prev))
+    }, 4000)
   }
 
-  function openCreate() {
-    setDraft(emptyDraft)
-    setSelectedIssue(null)
+  const allAssignees = useMemo(() => {
+    const set = new Set(team)
+    for (const issue of issues) {
+      if (issue.assignee) set.add(issue.assignee)
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b))
+  }, [team, issues])
+
+  const projectScopedIssues = useMemo(
+    () => (activeProjectId ? issues.filter((i) => String(i.project?._id || i.project || '') === activeProjectId) : issues),
+    [issues, activeProjectId],
+  )
+
+  const myTasks = useMemo(
+    () => projectScopedIssues.filter((i) => i.assignee === currentUser && i.status !== 'Resolved'),
+    [projectScopedIssues, currentUser],
+  )
+
+  const filteredIssues = useMemo(() => {
+    const base = page === 'mine' ? projectScopedIssues.filter((i) => i.assignee === currentUser) : projectScopedIssues
+    const term = search.trim().toLowerCase()
+    const matches = base.filter((issue) => {
+      const keyText = getIssueKey(issue).toLowerCase()
+      const matchesSearch =
+        !term ||
+        issue.title.toLowerCase().includes(term) ||
+        issue.description.toLowerCase().includes(term) ||
+        (issue.assignee || '').toLowerCase().includes(term) ||
+        (issue.reporter || '').toLowerCase().includes(term) ||
+        (issue.labels || []).some((l) => l.includes(term)) ||
+        keyText.includes(term)
+
+      const matchesStatus = !statusFilter || issue.status === statusFilter
+      const matchesPriority = !priorityFilter || issue.priority === priorityFilter
+      const matchesType = !typeFilter || (issue.type || 'Bug') === typeFilter
+      const matchesAssignee =
+        page === 'mine' ||
+        !assigneeFilter ||
+        (assigneeFilter === '__unassigned__' ? !issue.assignee : issue.assignee === assigneeFilter)
+
+      return matchesSearch && matchesStatus && matchesPriority && matchesType && matchesAssignee
+    })
+
+    return [...matches].sort((a, b) => {
+      if (sortBy === 'newest') return new Date(b.createdAt) - new Date(a.createdAt)
+      if (sortBy === 'oldest') return new Date(a.createdAt) - new Date(b.createdAt)
+      if (sortBy === 'priority') {
+        return (PRIORITY_RANK[b.priority] || 0) - (PRIORITY_RANK[a.priority] || 0) ||
+          new Date(b.updatedAt) - new Date(a.updatedAt)
+      }
+      if (sortBy === 'dueDate') {
+        if (!a.dueDate && !b.dueDate) return new Date(b.updatedAt) - new Date(a.updatedAt)
+        if (!a.dueDate) return 1
+        if (!b.dueDate) return -1
+        return new Date(a.dueDate) - new Date(b.dueDate)
+      }
+      return new Date(b.updatedAt) - new Date(a.updatedAt)
+    })
+  }, [page, projectScopedIssues, currentUser, search, statusFilter, priorityFilter, typeFilter, assigneeFilter, sortBy])
+
+  const counts = useMemo(() => ({
+    total: projectScopedIssues.length,
+    open: projectScopedIssues.filter((issue) => issue.status === 'Open').length,
+    inProgress: projectScopedIssues.filter((issue) => issue.status === 'In Progress').length,
+    resolved: projectScopedIssues.filter((issue) => issue.status === 'Resolved').length,
+  }), [projectScopedIssues])
+
+  const selectedIssue = useMemo(
+    () => issues.find((item) => item._id === selectedIssueId) || null,
+    [issues, selectedIssueId],
+  )
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p._id === activeProjectId) || null,
+    [projects, activeProjectId],
+  )
+
+  const hasActiveFilters = Boolean(search || statusFilter || priorityFilter || typeFilter || assigneeFilter)
+
+  function clearFilters() {
+    setSearch('')
+    setStatusFilter('')
+    setPriorityFilter('')
+    setTypeFilter('')
+    setAssigneeFilter('')
+  }
+
+  function applyQuickFilter(preset) {
+    clearFilters()
+    if (preset.status) setStatusFilter(preset.status)
+    if (preset.priority) setPriorityFilter(preset.priority)
+    if (preset.type) setTypeFilter(preset.type)
+    setPage('issues')
+  }
+
+  function openCreate(initialStatus = 'Open') {
+    if (isReadOnly) {
+      showNotice('error', 'Viewers have read-only access.')
+      return
+    }
+    setDraft({
+      ...emptyDraft,
+      project: activeProjectId || projects[0]?._id || '',
+      status: initialStatus,
+    })
     setModalMode('create')
   }
 
   function openEdit(issue) {
-    setDraft({ title: issue.title, description: issue.description, priority: issue.priority, status: issue.status })
-    setSelectedIssue(issue)
+    if (isReadOnly) {
+      showNotice('error', 'Viewers have read-only access.')
+      return
+    }
+    setDraft({
+      project: issue.project?._id || issue.project || '',
+      title: issue.title,
+      description: issue.description,
+      type: issue.type || 'Bug',
+      priority: issue.priority,
+      status: issue.status,
+      assignee: issue.assignee || '',
+      environment: issue.environment || '',
+      stepsToReproduce: issue.stepsToReproduce || '',
+      labels: issue.labels || [],
+      dueDate: issue.dueDate ? toDateInput(issue.dueDate) : '',
+    })
+    setSelectedIssueId(issue._id)
     setModalMode('edit')
+  }
+
+  function openDetails(issue) {
+    setSelectedIssueId(issue._id)
+  }
+
+  function openIssueById(issueId) {
+    if (issues.some((i) => i._id === issueId)) {
+      setSelectedIssueId(issueId)
+    }
   }
 
   async function submitIssue(event) {
     event.preventDefault()
     const payload = {
-      ...draft,
+      project: draft.project || null,
       title: draft.title.trim(),
       description: draft.description.trim(),
+      type: draft.type,
+      priority: draft.priority,
+      status: draft.status,
+      assignee: draft.assignee || '',
+      environment: draft.environment || '',
+      stepsToReproduce: draft.type === 'Bug' ? (draft.stepsToReproduce || '').trim() : '',
+      labels: draft.labels || [],
+      dueDate: draft.dueDate || null,
+      actor: currentUser,
     }
+    if (modalMode === 'create') {
+      payload.reporter = currentUser
+    }
+
     if (!payload.title || !payload.description) {
       showNotice('error', 'Title and description cannot be empty.')
       return
@@ -278,14 +446,20 @@ function App() {
     try {
       const savedIssue = modalMode === 'create'
         ? await createIssue(payload)
-        : await updateIssue(selectedIssue._id, payload)
-      setIssues((current) => modalMode === 'create'
-        ? [savedIssue, ...current]
-        : current.map((issue) => issue._id === savedIssue._id ? savedIssue : issue))
+        : await updateIssue(selectedIssueId, payload)
+
+      setIssues((current) => (
+        modalMode === 'create'
+          ? [savedIssue, ...current]
+          : current.map((issue) => (issue._id === savedIssue._id ? savedIssue : issue))
+      ))
       setModalMode(null)
-      setSelectedIssue(null)
-      setPage('issues')
-      showNotice('success', modalMode === 'create' ? 'Issue created successfully.' : 'Issue updated successfully.')
+      if (modalMode === 'create') {
+        setSelectedIssueId(null)
+        if (page === 'dashboard') setPage('issues')
+      }
+      showNotice('success', modalMode === 'create' ? `Created ${getIssueKey(savedIssue)}.` : 'Issue updated successfully.')
+      refreshNotifications()
     } catch (error) {
       showNotice('error', getErrorMessage(error))
     } finally {
@@ -293,11 +467,12 @@ function App() {
     }
   }
 
-  async function changeStatus(issue, status) {
+  async function quickUpdateIssue(issue, changes, message) {
     try {
-      const updated = await updateIssue(issue._id, { status })
-      setIssues((current) => current.map((item) => item._id === updated._id ? updated : item))
-      showNotice('success', 'Issue status updated.')
+      const updated = await updateIssue(issue._id, { ...changes, actor: currentUser })
+      setIssues((current) => current.map((item) => (item._id === updated._id ? updated : item)))
+      if (message) showNotice('success', message)
+      refreshNotifications()
     } catch (error) {
       showNotice('error', getErrorMessage(error))
     }
@@ -308,167 +483,614 @@ function App() {
     try {
       await deleteIssue(issue._id)
       setIssues((current) => current.filter((item) => item._id !== issue._id))
+      setSelectedIds((prev) => prev.filter((id) => id !== issue._id))
+      setSelectedIssueId(null)
       setModalMode(null)
-      setSelectedIssue(null)
       showNotice('success', 'Issue deleted.')
     } catch (error) {
       showNotice('error', getErrorMessage(error))
     }
   }
 
-  function openDetails(issue) {
-    setSelectedIssue(issue)
-    setModalMode('details')
+  async function handleBulkAction(action, value) {
+    if (!selectedIds.length) return
+    if (action === 'delete' && !window.confirm(`Delete ${selectedIds.length} selected issues? This cannot be undone.`)) {
+      return
+    }
+    try {
+      const result = await bulkUpdateIssues({ ids: selectedIds, action, value, actor: currentUser })
+      if (action === 'delete') {
+        setIssues((current) => current.filter((item) => !selectedIds.includes(item._id)))
+        showNotice('success', `Deleted ${selectedIds.length} issues.`)
+      } else {
+        const updatedMap = new Map(result.issues.map((item) => [item._id, item]))
+        setIssues((current) => current.map((item) => updatedMap.get(item._id) || item))
+        showNotice('success', `Updated ${selectedIds.length} issues.`)
+      }
+      setSelectedIds([])
+    } catch (error) {
+      showNotice('error', getErrorMessage(error))
+    }
   }
 
-  const shownIssues = page === 'dashboard' ? issues.slice(0, 5) : filteredIssues
+  async function handleAddComment(issueId, text) {
+    try {
+      const updated = await addComment(issueId, { author: currentUser, text })
+      setIssues((current) => current.map((item) => (item._id === updated._id ? updated : item)))
+      refreshNotifications()
+    } catch (error) {
+      showNotice('error', getErrorMessage(error))
+    }
+  }
+
+  async function handleDeleteComment(issueId, commentId) {
+    try {
+      const updated = await deleteComment(issueId, commentId)
+      setIssues((current) => current.map((item) => (item._id === updated._id ? updated : item)))
+      showNotice('success', 'Comment removed.')
+    } catch (error) {
+      showNotice('error', getErrorMessage(error))
+    }
+  }
+
+  async function handleCreateProject(payload) {
+    setCreatingProject(true)
+    try {
+      const project = await createProject(payload)
+      setProjects((prev) => [...prev, project])
+      setActiveProjectId(project._id)
+      setShowProjectModal(false)
+      showNotice('success', `Created project ${project.key} — ${project.name}.`)
+    } catch (error) {
+      showNotice('error', getErrorMessage(error))
+    } finally {
+      setCreatingProject(false)
+    }
+  }
+
+  function handleAuthenticated(token, user) {
+    setStoredToken(token)
+    setAuthUser(user)
+    setShowAuthModal(false)
+    if (!team.includes(user.name)) {
+      setTeam((prev) => [...prev, user.name])
+    }
+    showNotice('success', `Signed in as ${user.name} (${user.role}).`)
+  }
+
+  function handleSignOut() {
+    setStoredToken(null)
+    setAuthUser(null)
+    showNotice('success', 'Signed out.')
+  }
+
+  function handleAddMember(event) {
+    event.preventDefault()
+    const cleaned = newMemberName.trim().slice(0, 40)
+    if (!cleaned) return
+    if (!team.includes(cleaned)) {
+      setTeam((prev) => [...prev, cleaned])
+    }
+    setGuestUser(cleaned)
+    setNewMemberName('')
+    setAddingMember(false)
+    showNotice('success', `Switched active member to ${cleaned}.`)
+  }
+
+  function toggleSelect(id) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
+  }
+
+  function toggleSelectAll(checked) {
+    setSelectedIds(checked ? filteredIssues.map((i) => i._id) : [])
+  }
+
+  const pageMeta = {
+    dashboard: {
+      crumb: 'Overview',
+      eyebrow: activeProject ? `${activeProject.key} · PROJECT OVERVIEW` : 'YOUR WORKSPACE',
+      title: activeProject ? activeProject.name : 'Good work starts here.',
+      subtitle: activeProject?.description || 'Spot blockers fast, track progress, and keep your team aligned.',
+    },
+    mine: {
+      crumb: 'My tasks',
+      eyebrow: `ASSIGNED TO ${currentUser.toUpperCase()}`,
+      title: 'My tasks',
+      subtitle: 'Focus on the issues currently assigned to you.',
+    },
+    issues: {
+      crumb: 'All issues',
+      eyebrow: 'ISSUE TRACKER',
+      title: activeProject ? `${activeProject.name} issues` : 'All issues',
+      subtitle: 'Search, filter, bulk-triage, assign, and export issues.',
+    },
+    board: {
+      crumb: 'Board',
+      eyebrow: 'WORKFLOW BOARD',
+      title: activeProject ? `${activeProject.key} board` : 'Kanban board',
+      subtitle: 'Drag cards between columns to move work from Open to Resolved.',
+    },
+  }[page]
 
   return (
     <div className="app-shell">
       <aside className={sidebarOpen ? 'sidebar sidebar-open' : 'sidebar'}>
-        <a className="brand" href="#" onClick={(event) => { event.preventDefault(); setPage('dashboard') }}>
+        <a
+          className="brand"
+          href="#"
+          onClick={(event) => {
+            event.preventDefault()
+            setPage('dashboard')
+            setSidebarOpen(false)
+          }}
+        >
           <span className="brand-mark"><Bug size={20} strokeWidth={2.2} /></span>
           <span>dev<span className="brand-accent">track</span><small>ISSUE MANAGEMENT</small></span>
         </a>
+
         <div className="nav-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
-          <button className={page === 'dashboard' ? 'nav-item active' : 'nav-item'} onClick={() => { setPage('dashboard'); setSidebarOpen(false) }} type="button">
+          <button
+            className={page === 'dashboard' ? 'nav-item active' : 'nav-item'}
+            onClick={() => { setPage('dashboard'); setSidebarOpen(false) }}
+            type="button"
+          >
             <LayoutDashboard size={18} /> Overview
           </button>
-          <button className={page === 'issues' ? 'nav-item active' : 'nav-item'} onClick={() => { setPage('issues'); setSidebarOpen(false) }} type="button">
+          <button
+            className={page === 'mine' ? 'nav-item active' : 'nav-item'}
+            onClick={() => { setPage('mine'); setSelectedIds([]); setSidebarOpen(false) }}
+            type="button"
+          >
+            <User size={18} /> My tasks <span className="nav-count">{myTasks.length}</span>
+          </button>
+          <button
+            className={page === 'issues' ? 'nav-item active' : 'nav-item'}
+            onClick={() => { setPage('issues'); setSelectedIds([]); setSidebarOpen(false) }}
+            type="button"
+          >
             <ListFilter size={18} /> All issues <span className="nav-count">{counts.total}</span>
           </button>
+          <button
+            className={page === 'board' ? 'nav-item active' : 'nav-item'}
+            onClick={() => { setPage('board'); setSelectedIds([]); setSidebarOpen(false) }}
+            type="button"
+          >
+            <Kanban size={18} /> Board <span className="nav-count">{counts.open + counts.inProgress}</span>
+          </button>
         </nav>
+
+        <div className="nav-section-head">
+          <span>PROJECTS</span>
+          <button
+            type="button"
+            className="add-member-toggle"
+            title="New project"
+            aria-label="New project"
+            onClick={() => setShowProjectModal(true)}
+          >
+            <FolderPlus size={13} />
+          </button>
+        </div>
+        <nav className="side-nav projects-nav" aria-label="Projects">
+          <button
+            type="button"
+            className={activeProjectId === '' ? 'nav-item active' : 'nav-item'}
+            onClick={() => { setActiveProjectId(''); setSelectedIds([]); setSidebarOpen(false) }}
+          >
+            <span className="project-dot" style={{ background: '#9397a9' }} />
+            <span>All projects</span>
+            <span className="nav-count">{issues.length}</span>
+          </button>
+          {projects.map((proj) => {
+            const projCount = issues.filter((i) => String(i.project?._id || i.project || '') === proj._id).length
+            return (
+              <button
+                key={proj._id}
+                type="button"
+                className={activeProjectId === proj._id ? 'nav-item active' : 'nav-item'}
+                onClick={() => { setActiveProjectId(proj._id); setSelectedIds([]); setSidebarOpen(false) }}
+              >
+                <span className="project-dot" style={{ background: proj.color || '#6256cf' }} />
+                <span className="project-nav-name">{proj.name}</span>
+                <span className="nav-count">{projCount}</span>
+              </button>
+            )
+          })}
+        </nav>
+
         <div className="sidebar-bottom">
-          <div className="workspace-card">
-            <span className="workspace-avatar">D</span>
-            <span><strong>DevTrack team</strong><small>Personal workspace</small></span>
-            <ChevronDown size={15} />
-          </div>
-          <p>Simple, focused issue tracking for your team.</p>
+          {authUser ? (
+            <div className="auth-user-card">
+              <span className="workspace-avatar" style={{ background: authUser.avatarColor, color: '#fff' }}>
+                {getInitials(authUser.name)}
+              </span>
+              <div className="auth-user-info">
+                <strong>{authUser.name}</strong>
+                <small>{authUser.role} · {authUser.email}</small>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                title="Sign out"
+                aria-label="Sign out"
+                onClick={handleSignOut}
+              >
+                <LogOut size={15} />
+              </button>
+            </div>
+          ) : (
+            <div className="team-switcher">
+              <div className="team-switcher-head">
+                <span>ACTING AS</span>
+                <button
+                  type="button"
+                  className="add-member-toggle"
+                  onClick={() => setAddingMember((open) => !open)}
+                  title="Add team member"
+                  aria-label="Add team member"
+                >
+                  <UserPlus size={13} />
+                </button>
+              </div>
+              <div className="workspace-card">
+                <span className="workspace-avatar">{getInitials(guestUser)}</span>
+                <select
+                  aria-label="Switch active team member"
+                  value={guestUser}
+                  onChange={(event) => setGuestUser(event.target.value)}
+                >
+                  {team.map((member) => (
+                    <option key={member} value={member}>{member}</option>
+                  ))}
+                </select>
+              </div>
+              {addingMember && (
+                <form className="add-member-form" onSubmit={handleAddMember}>
+                  <input
+                    autoFocus
+                    maxLength={40}
+                    placeholder="New member name"
+                    value={newMemberName}
+                    onChange={(event) => setNewMemberName(event.target.value)}
+                  />
+                  <button type="submit" className="button button-primary btn-xs">Add</button>
+                </form>
+              )}
+              <button
+                type="button"
+                className="button button-quiet sign-in-cta"
+                onClick={() => setShowAuthModal(true)}
+              >
+                <LogIn size={13} /> Sign in / Register
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
-          <button className="mobile-menu icon-button" onClick={() => setSidebarOpen((open) => !open)} type="button" aria-label="Toggle navigation" aria-expanded={sidebarOpen}><Menu size={20} /></button>
-          <div className="breadcrumb"><span>Workspace</span><span className="breadcrumb-sep">/</span><strong>{page === 'dashboard' ? 'Overview' : 'All issues'}</strong></div>
+          <button
+            className="mobile-menu icon-button"
+            onClick={() => setSidebarOpen((open) => !open)}
+            type="button"
+            aria-label="Toggle navigation"
+            aria-expanded={sidebarOpen}
+          >
+            <Menu size={20} />
+          </button>
+          <div className="breadcrumb">
+            <span>{activeProject ? activeProject.key : 'Workspace'}</span>
+            <span className="breadcrumb-sep">/</span>
+            <strong>{pageMeta.crumb}</strong>
+          </div>
           <div className="topbar-right">
-            <span className="today-date">{new Intl.DateTimeFormat('en', { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date())}</span>
-            <span className="user-avatar" aria-label="User profile">P</span>
+            <button
+              type="button"
+              className="palette-trigger"
+              onClick={() => setShowPalette(true)}
+              aria-label="Open quick search"
+            >
+              <Command size={13} />
+              <span>Quick jump…</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+
+            <div className="notif-wrap">
+              <button
+                type="button"
+                className="icon-button notif-bell"
+                aria-label="Notifications"
+                onClick={() => {
+                  setShowNotifs((open) => !open)
+                  refreshNotifications()
+                }}
+              >
+                <Bell size={18} />
+                {unreadCount > 0 && <span className="notif-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+              </button>
+              {showNotifs && (
+                <NotificationsPopover
+                  notifications={notifications}
+                  unreadCount={unreadCount}
+                  onMarkRead={async (id) => {
+                    await markNotificationRead(id)
+                    refreshNotifications()
+                  }}
+                  onMarkAllRead={async () => {
+                    await markAllNotificationsRead(currentUser)
+                    refreshNotifications()
+                  }}
+                  onOpenIssueById={openIssueById}
+                  onClose={() => setShowNotifs(false)}
+                />
+              )}
+            </div>
+
+            <span
+              className="user-avatar"
+              style={authUser?.avatarColor ? { background: authUser.avatarColor } : undefined}
+              title={authUser ? `${authUser.name} (${authUser.role})` : `Acting as ${currentUser}`}
+            >
+              {getInitials(currentUser)}
+            </span>
           </div>
         </header>
 
         <div className="content">
           <div className="page-heading">
             <div>
-              <span className="eyebrow">{page === 'dashboard' ? 'YOUR WORKSPACE' : 'ISSUE TRACKER'}</span>
-              <h1>{page === 'dashboard' ? 'Good work starts here.' : 'All issues'}</h1>
-              <p>{page === 'dashboard' ? 'A clear view of what needs attention.' : 'Track, prioritize, and keep every issue moving.'}</p>
+              <span className="eyebrow">{pageMeta.eyebrow}</span>
+              <h1>{pageMeta.title}</h1>
+              <p>{pageMeta.subtitle}</p>
             </div>
-            <button className="button button-primary create-button" onClick={openCreate} type="button"><Plus size={17} /> New issue</button>
+            <div className="heading-actions">
+              {(page === 'issues' || page === 'mine') && filteredIssues.length > 0 && (
+                <button
+                  className="button button-quiet"
+                  type="button"
+                  onClick={() => exportIssuesToCsv(filteredIssues)}
+                >
+                  <Download size={15} /> Export CSV
+                </button>
+              )}
+              {!isReadOnly && (
+                <button
+                  className="button button-primary create-button"
+                  onClick={() => openCreate('Open')}
+                  type="button"
+                  title="Shortcut: C"
+                >
+                  <Plus size={17} /> New issue
+                </button>
+              )}
+            </div>
           </div>
 
           {notice && (
             <div className={`notice notice-${notice.type}`} role="status">
               {notice.type === 'success' ? <CheckCircle2 size={17} /> : <CircleDot size={17} />}
               <span>{notice.text}</span>
-              <button className="notice-close" onClick={() => setNotice(null)} type="button" aria-label="Dismiss message"><X size={15} /></button>
+              <button className="notice-close" onClick={() => setNotice(null)} type="button" aria-label="Dismiss message">
+                <X size={15} />
+              </button>
             </div>
           )}
 
           {page === 'dashboard' && (
-            <>
-              <section className="metrics" aria-label="Issue summary">
-                <article className="metric-card">
-                  <div className="metric-top"><span>Total issues</span><span className="metric-icon purple"><ListFilter size={17} /></span></div>
-                  <strong>{loading ? '…' : loadError ? '—' : counts.total}</strong><small>Across your workspace</small>
-                </article>
-                <article className="metric-card">
-                  <div className="metric-top"><span>Open</span><span className="metric-icon blue"><CircleDot size={17} /></span></div>
-                  <strong>{loading ? '…' : loadError ? '—' : counts.open}</strong><small>Ready to be picked up</small>
-                </article>
-                <article className="metric-card">
-                  <div className="metric-top"><span>In progress</span><span className="metric-icon amber"><Clock3 size={17} /></span></div>
-                  <strong>{loading ? '…' : loadError ? '—' : counts.inProgress}</strong><small>Currently being worked on</small>
-                </article>
-                <article className="metric-card">
-                  <div className="metric-top"><span>Resolved</span><span className="metric-icon green"><CheckCircle2 size={17} /></span></div>
-                  <strong>{loading ? '…' : loadError ? '—' : counts.resolved}</strong><small>Completed and closed</small>
-                </article>
-              </section>
-
-              <section className="panel recent-panel">
-                <div className="panel-heading">
-                  <div><h2>Recent issues</h2><p>Your latest updates, all in one place.</p></div>
-                  <button className="text-button" onClick={() => setPage('issues')} type="button">View all <ArrowUpRight size={15} /></button>
-                </div>
-                {loading ? <div className="loading-state"><LoaderCircle className="spin" size={21} /> Loading issues…</div> : loadError ? (
-                  <div className="connection-error"><p>Issues couldn’t be loaded from the server.</p><button className="button button-quiet" onClick={retryLoadingIssues} type="button">Try again</button></div>
-                ) : (
-                  <IssueTable issues={shownIssues} onOpen={openDetails} onStatusChange={changeStatus} />
-                )}
-              </section>
-
-              <div className="dashboard-footnote">
-                <span className={loadError ? 'online-dot offline' : 'online-dot'} />
-                {loading ? 'Connecting to the issue API…' : loadError ? 'Unable to load issue data' : 'Issue data is synced with the database'}
-              </div>
-            </>
+            <DashboardOverview
+              issues={projectScopedIssues}
+              counts={counts}
+              loading={loading}
+              loadError={loadError}
+              onRetry={retryLoadingIssues}
+              onOpenIssue={openDetails}
+              onStatusChange={(issue, status) => quickUpdateIssue(issue, { status }, `Moved to ${status}.`)}
+              onPriorityChange={(issue, priority) => quickUpdateIssue(issue, { priority }, `Priority set to ${priority}.`)}
+              onQuickFilter={applyQuickFilter}
+              onViewAll={() => setPage('issues')}
+              onOpenBoard={() => setPage('board')}
+            />
           )}
 
-          {page === 'issues' && (
-            <section className="panel issues-panel">
-              <div className="filter-toolbar">
+          {(page === 'issues' || page === 'mine' || page === 'board') && (
+            <section className={page === 'board' ? 'board-section' : 'panel issues-panel'}>
+              <div className={page === 'board' ? 'panel filter-toolbar board-toolbar' : 'filter-toolbar'}>
                 <label className="search-field">
                   <Search size={17} />
-                  <input aria-label="Search issues by title" onChange={(event) => setSearch(event.target.value)} placeholder="Search issues…" value={search} />
+                  <input
+                    aria-label="Search issues"
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Search key, title, label, or assignee…"
+                    value={search}
+                  />
                 </label>
                 <label className="filter-field">
-                  <span>Status</span>
-                  <select aria-label="Filter by status" onChange={(event) => setStatusFilter(event.target.value)} value={statusFilter}>
-                    <option value="">All statuses</option>
-                    {STATUSES.map((status) => <option key={status}>{status}</option>)}
+                  <span>Type</span>
+                  <select aria-label="Filter by type" onChange={(event) => setTypeFilter(event.target.value)} value={typeFilter}>
+                    <option value="">All</option>
+                    {TYPES.map((type) => <option key={type}>{type}</option>)}
                   </select>
                 </label>
+                {page !== 'board' && (
+                  <label className="filter-field">
+                    <span>Status</span>
+                    <select aria-label="Filter by status" onChange={(event) => setStatusFilter(event.target.value)} value={statusFilter}>
+                      <option value="">All</option>
+                      {STATUSES.map((status) => <option key={status}>{status}</option>)}
+                    </select>
+                  </label>
+                )}
                 <label className="filter-field">
                   <span>Priority</span>
                   <select aria-label="Filter by priority" onChange={(event) => setPriorityFilter(event.target.value)} value={priorityFilter}>
-                    <option value="">All priorities</option>
+                    <option value="">All</option>
                     {PRIORITIES.map((priority) => <option key={priority}>{priority}</option>)}
                   </select>
                 </label>
-                {(search || statusFilter || priorityFilter) && (
-                  <button className="clear-filters" onClick={() => { setSearch(''); setStatusFilter(''); setPriorityFilter('') }} type="button">
+                {page !== 'mine' && (
+                  <label className="filter-field">
+                    <span>Assignee</span>
+                    <select aria-label="Filter by assignee" onChange={(event) => setAssigneeFilter(event.target.value)} value={assigneeFilter}>
+                      <option value="">Anyone</option>
+                      <option value="__unassigned__">Unassigned</option>
+                      {allAssignees.map((person) => <option key={person} value={person}>{person}</option>)}
+                    </select>
+                  </label>
+                )}
+                {page !== 'board' && (
+                  <label className="filter-field">
+                    <span>Sort</span>
+                    <select aria-label="Sort issues" onChange={(event) => setSortBy(event.target.value)} value={sortBy}>
+                      {SORT_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    </select>
+                  </label>
+                )}
+                {hasActiveFilters && (
+                  <button className="clear-filters" onClick={clearFilters} type="button">
                     <X size={14} /> Clear
                   </button>
                 )}
               </div>
-              <div className="table-summary">
-                <span>{loading ? 'Loading issues…' : `${filteredIssues.length} ${filteredIssues.length === 1 ? 'issue' : 'issues'}`}</span>
-                {loading && <LoaderCircle className="spin" size={16} />}
-              </div>
-              {!loading && (loadError
-                ? <div className="connection-error"><p>Issues couldn’t be loaded from the server.</p><button className="button button-quiet" onClick={retryLoadingIssues} type="button">Try again</button></div>
-                : <IssueTable issues={filteredIssues} onOpen={openDetails} onStatusChange={changeStatus} />)}
+
+              {selectedIds.length > 0 && page !== 'board' && !isReadOnly && (
+                <div className="bulk-bar" role="region" aria-label="Bulk actions">
+                  <strong>{selectedIds.length} selected</strong>
+                  <select
+                    aria-label="Bulk set status"
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) handleBulkAction('status', e.target.value)
+                      e.target.value = ''
+                    }}
+                  >
+                    <option value="">Set status…</option>
+                    {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                  <select
+                    aria-label="Bulk set priority"
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) handleBulkAction('priority', e.target.value)
+                      e.target.value = ''
+                    }}
+                  >
+                    <option value="">Set priority…</option>
+                    {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                  <select
+                    aria-label="Bulk assign"
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) handleBulkAction('assignee', e.target.value === '__none__' ? '' : e.target.value)
+                      e.target.value = ''
+                    }}
+                  >
+                    <option value="">Assign to…</option>
+                    <option value="__none__">Unassigned</option>
+                    {allAssignees.map((person) => <option key={person} value={person}>{person}</option>)}
+                  </select>
+                  <button
+                    type="button"
+                    className="button button-danger-quiet btn-xs"
+                    onClick={() => handleBulkAction('delete')}
+                  >
+                    <Trash2 size={13} /> Delete
+                  </button>
+                  <button type="button" className="clear-filters" onClick={() => setSelectedIds([])}>
+                    Cancel
+                  </button>
+                </div>
+              )}
+
+              {loading ? (
+                <div className="loading-state"><LoaderCircle className="spin" size={21} /> Loading issues…</div>
+              ) : loadError ? (
+                <div className="connection-error">
+                  <p>Issues couldn’t be loaded from the server.</p>
+                  <button className="button button-quiet" onClick={retryLoadingIssues} type="button">Try again</button>
+                </div>
+              ) : page !== 'board' ? (
+                <>
+                  <div className="table-summary">
+                    <span>{`${filteredIssues.length} ${filteredIssues.length === 1 ? 'issue' : 'issues'}`}</span>
+                    {hasActiveFilters && <span className="filtered-badge">Filtered view</span>}
+                  </div>
+                  <IssueTable
+                    issues={filteredIssues}
+                    onOpen={openDetails}
+                    onStatusChange={(issue, status) => quickUpdateIssue(issue, { status }, `Moved to ${status}.`)}
+                    onPriorityChange={(issue, priority) => quickUpdateIssue(issue, { priority }, `Priority set to ${priority}.`)}
+                    selectedIds={selectedIds}
+                    onToggleSelect={!isReadOnly ? toggleSelect : undefined}
+                    onToggleSelectAll={!isReadOnly ? toggleSelectAll : undefined}
+                  />
+                </>
+              ) : (
+                <KanbanBoard
+                  issues={filteredIssues}
+                  onOpen={openDetails}
+                  onStatusChange={(issue, status) => quickUpdateIssue(issue, { status }, `Moved to ${status}.`)}
+                  onCreateWithStatus={openCreate}
+                />
+              )}
             </section>
           )}
-
-          {loading && page === 'dashboard' && <span className="sr-only">Loading issue summary</span>}
         </div>
       </main>
 
+      {selectedIssue && !modalMode && (
+        <IssueDetailDrawer
+          issue={selectedIssue}
+          team={allAssignees}
+          currentUser={currentUser}
+          onClose={() => setSelectedIssueId(null)}
+          onEdit={openEdit}
+          onDelete={removeIssue}
+          onQuickUpdate={(issue, changes) => quickUpdateIssue(issue, changes)}
+          onAddComment={handleAddComment}
+          onDeleteComment={handleDeleteComment}
+        />
+      )}
+
       {modalMode && (
         <IssueModal
-          draft={draft}
-          issue={selectedIssue}
           mode={modalMode}
+          draft={draft}
+          setDraft={setDraft}
+          team={allAssignees}
+          projects={projects}
           onClose={() => setModalMode(null)}
-          onDelete={removeIssue}
-          onEdit={openEdit}
           onSubmit={submitIssue}
           saving={saving}
-          setDraft={setDraft}
+        />
+      )}
+
+      {showProjectModal && (
+        <ProjectModal
+          onClose={() => setShowProjectModal(false)}
+          onCreate={handleCreateProject}
+          saving={creatingProject}
+        />
+      )}
+
+      {showAuthModal && (
+        <AuthModal
+          onAuthenticated={handleAuthenticated}
+          onClose={() => setShowAuthModal(false)}
+        />
+      )}
+
+      {showPalette && (
+        <CommandPalette
+          issues={issues}
+          projects={projects}
+          onClose={() => setShowPalette(false)}
+          onNavigate={setPage}
+          onSelectProject={(projectId) => { setActiveProjectId(projectId); setSelectedIds([]) }}
+          onOpenIssue={openDetails}
+          onCreateIssue={openCreate}
         />
       )}
     </div>

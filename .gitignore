@@ -1,4 +1,3 @@
-@"
 # Dependencies
 node_modules/
 
@@ -15,6 +14,7 @@ npm-debug.log*
 dist/
 build/
 
-# IDE
+# IDE & local tool state
 .vscode/
-"@ | Set-Content .gitignore
+.code0/
+.DS_Store
