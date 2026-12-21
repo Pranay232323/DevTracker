@@ -8,6 +8,7 @@ export function IssueModal({
   setDraft,
   team,
   projects = [],
+  sprints = [],
   onClose,
   onSubmit,
   saving,
@@ -150,6 +151,35 @@ export function IssueModal({
                 type="date"
                 value={draft.dueDate || ''}
                 onChange={(event) => setDraft({ ...draft, dueDate: event.target.value })}
+              />
+            </label>
+          </div>
+
+          <div className="form-grid">
+            <label>
+              Sprint / Cycle
+              <select
+                value={draft.sprint || ''}
+                onChange={(event) => setDraft({ ...draft, sprint: event.target.value })}
+              >
+                <option value="">Backlog (No sprint)</option>
+                {sprints.map((sprint) => (
+                  <option key={sprint._id} value={sprint._id}>
+                    {sprint.name} ({sprint.status})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Story points <span className="field-hint">(0–100)</span>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                placeholder="e.g. 3"
+                value={draft.estimate ?? ''}
+                onChange={(event) => setDraft({ ...draft, estimate: event.target.value })}
               />
             </label>
           </div>

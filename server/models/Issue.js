@@ -37,6 +37,29 @@ const activitySchema = new mongoose.Schema(
   { timestamps: { createdAt: true, updatedAt: false } },
 );
 
+const prLinkSchema = new mongoose.Schema(
+  {
+    title: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 120,
+    },
+    url: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 400,
+    },
+    status: {
+      type: String,
+      enum: ["Open", "Merged", "Closed"],
+      default: "Open",
+    },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
 const issueSchema = new mongoose.Schema(
   {
     project: {
@@ -45,11 +68,24 @@ const issueSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    sprint: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Sprint",
+      default: null,
+      index: true,
+    },
     issueKey: {
       type: String,
       trim: true,
       uppercase: true,
       default: "",
+      index: true,
+    },
+    estimate: {
+      type: Number,
+      default: null,
+      min: 0,
+      max: 100,
     },
     title: {
       type: String,
@@ -128,10 +164,21 @@ const issueSchema = new mongoose.Schema(
       type: [activitySchema],
       default: [],
     },
+    prLinks: {
+      type: [prLinkSchema],
+      default: [],
+    },
+    attachmentCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   { timestamps: true },
 );
 
 issueSchema.index({ status: 1, priority: 1, updatedAt: -1 });
+issueSchema.index({ project: 1, status: 1, updatedAt: -1 });
+issueSchema.index({ sprint: 1, status: 1 });
 
 module.exports = mongoose.model("Issue", issueSchema);

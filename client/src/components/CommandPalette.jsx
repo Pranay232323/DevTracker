@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
-import { FolderKanban, Kanban, LayoutDashboard, ListFilter, Plus, Search, User } from 'lucide-react'
+import { FolderKanban, Kanban, LayoutDashboard, ListFilter, Plus, Search, ShieldCheck, User, Zap } from 'lucide-react'
 import { IssueTypeBadge } from './IssueTypeBadge'
 import { getIssueKey } from '../utils/issues'
 
 export function CommandPalette({
   issues,
   projects,
+  isAdmin = false,
   onClose,
   onNavigate,
   onSelectProject,
@@ -33,6 +34,10 @@ export function CommandPalette({
     { label: 'Go to All issues', icon: ListFilter, run: () => onNavigate('issues') },
     { label: 'Go to My tasks', icon: User, run: () => onNavigate('mine') },
     { label: 'Go to Kanban board', icon: Kanban, run: () => onNavigate('board') },
+    { label: 'Go to Sprints', icon: Zap, run: () => onNavigate('sprints') },
+    ...(isAdmin
+      ? [{ label: 'Go to Team & roles', icon: ShieldCheck, run: () => onNavigate('team') }]
+      : []),
   ].filter((a) => !query.trim() || a.label.toLowerCase().includes(query.trim().toLowerCase()))
 
   return (

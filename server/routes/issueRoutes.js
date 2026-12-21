@@ -2,14 +2,20 @@ const express = require("express");
 const { body, param, query } = require("express-validator");
 const {
   addComment,
+  addPrLink,
   bulkUpdateIssues,
   createIssue,
+  deleteAttachment,
   deleteComment,
   deleteIssue,
+  deletePrLink,
+  downloadAttachment,
   getIssue,
   getIssues,
   getIssueStats,
+  listAttachments,
   updateIssue,
+  uploadAttachment,
 } = require("../controllers/issuesController");
 const validateRequest = require("../middleware/validateRequest");
 
@@ -21,6 +27,8 @@ const environments = ["", "Production", "Staging", "Development", "Local"];
 const sortOptions = ["updated", "newest", "oldest", "priority", "dueDate"];
 const allowedFields = [
   "project",
+  "sprint",
+  "estimate",
   "title",
   "description",
   "type",
@@ -37,6 +45,21 @@ const allowedFields = [
 
 const validId = param("id").isMongoId().withMessage("Invalid issue ID");
 const validCommentId = param("commentId").isMongoId().withMessage("Invalid comment ID");
+const validSprint = body("sprint")
+  .optional({ nullable: true })
+  .custom((value) => {
+    if (value === null || value === "") return true;
+    return /^[a-f\d]{24}$/i.test(String(value));
+  })
+  .withMessage("Invalid sprint ID");
+const validEstimate = body("estimate")
+  .optional({ nullable: true })
+  .custom((value) => {
+    if (value === null || value === "") return true;
+    const num = Number(value);
+    return Number.isFinite(num) && num >= 0 && num <= 100;
+  })
+  .withMessage("Estimate must be between 0 and 100");
 const validProject = body("project")
   .optional({ nullable: true })
   .custom((value) => {
@@ -143,6 +166,9 @@ router.post(
 router.get(
   "/",
   query("project").optional().isMongoId().withMessage("Invalid project filter"),
+  query("sprint").optional().isString().isLength({ max: 40 }),
+  query("page").optional().isInt({ min: 1 }),
+  query("limit").optional().isInt({ min: 1, max: 100 }),
   query("status").optional().isIn(statuses).withMessage("Invalid status filter"),
   query("priority").optional().isIn(priorities).withMessage("Invalid priority filter"),
   query("type").optional().isIn(types).withMessage("Invalid type filter"),
@@ -172,6 +198,8 @@ router.post(
     return true;
   }),
   validProject,
+  validSprint,
+  validEstimate,
   validTitle,
   validDescription,
   validType,
@@ -203,6 +231,8 @@ router.patch(
     return true;
   }),
   validProject,
+  validSprint,
+  validEstimate,
   body("title")
     .optional()
     .trim()
@@ -257,5 +287,47 @@ router.post(
 );
 
 router.delete("/:id/comments/:commentId", validId, validCommentId, validateRequest, deleteComment);
+
+router.get("/:id/attachments", validId, validateRequest, listAttachments);
+router.post(
+  "/:id/attachments",
+  validId,
+  body("filename").trim().notEmpty().withMessage("Filename is required").isLength({ max: 120 }),
+  body("mimeType").trim().notEmpty().withMessage("MIME type is required"),
+  body("data").isString().notEmpty().withMessage("Attachment data is required"),
+  validateRequest,
+  uploadAttachment,
+);
+router.get(
+  "/:id/attachments/:attachmentId",
+  validId,
+  param("attachmentId").isMongoId().withMessage("Invalid attachment ID"),
+  validateRequest,
+  downloadAttachment,
+);
+router.delete(
+  "/:id/attachments/:attachmentId",
+  validId,
+  param("attachmentId").isMongoId().withMessage("Invalid attachment ID"),
+  validateRequest,
+  deleteAttachment,
+);
+
+router.post(
+  "/:id/pr-links",
+  validId,
+  body("title").trim().notEmpty().withMessage("PR title is required").isLength({ max: 120 }),
+  body("url").trim().isURL({ protocols: ["http", "https"], require_protocol: true }).withMessage("Valid http(s) URL is required"),
+  body("status").optional().isIn(["Open", "Merged", "Closed"]),
+  validateRequest,
+  addPrLink,
+);
+router.delete(
+  "/:id/pr-links/:linkId",
+  validId,
+  param("linkId").isMongoId().withMessage("Invalid PR link ID"),
+  validateRequest,
+  deletePrLink,
+);
 
 module.exports = router;

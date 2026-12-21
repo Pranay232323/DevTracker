@@ -2648,3 +2648,747 @@
     display: none;
   }
 }
+
+/* ===== Team Management & Role Administration ===== */
+
+.team-page {
+  display: grid;
+  gap: 18px;
+}
+
+.team-page .metrics {
+  margin-bottom: 4px;
+}
+
+.team-page .notice {
+  margin: 0;
+}
+
+.team-member-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.team-avatar {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  font-size: 11px;
+}
+
+.team-member-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.team-member-name strong {
+  color: #35364a;
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.self-pill {
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: #f0effc;
+  color: #5b4fc4;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.team-email-cell {
+  color: #6b6e80;
+}
+
+.team-row-self td {
+  background: #faf9fe;
+}
+
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.role-admin {
+  color: #584bc9;
+  background: #f0effc;
+}
+
+.role-member {
+  color: #3f8a6e;
+  background: #edf7f2;
+}
+
+.role-viewer {
+  color: #ae7f30;
+  background: #fbf5e9;
+}
+
+.role-control-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-select {
+  min-width: 106px;
+  height: 31px;
+  padding: 0 9px;
+  color: #444658;
+  border: 1px solid #e3e5ec;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.role-select:hover:not(:disabled) {
+  border-color: #bbb5ea;
+}
+
+.role-select:focus {
+  outline: 0;
+  border-color: #8b81dd;
+  box-shadow: 0 0 0 2px #6256cf18;
+}
+
+.role-select:disabled {
+  color: #8f92a3;
+  background: #f4f5f8;
+  cursor: not-allowed;
+}
+
+.role-lock-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #8d90a2;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.role-saving {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #6256cf;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.role-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 16px 20px 20px;
+}
+
+.role-guide-item {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #eef0f5;
+  border-radius: 8px;
+  background: #fafbfe;
+}
+
+.role-guide-item .role-badge {
+  justify-self: start;
+}
+
+.role-guide-item p {
+  margin: 0;
+  color: #6b6e80;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.role-confirm-modal {
+  width: min(100%, 460px);
+}
+
+.role-confirm-body {
+  display: grid;
+  gap: 14px;
+  padding-top: 16px;
+}
+
+.role-change-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #eef0f5;
+  border-radius: 8px;
+  background: #fafbfe;
+  color: #9396a6;
+}
+
+.role-confirm-desc {
+  margin: 0;
+  color: #535567;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.notice-warning {
+  margin: 0;
+  color: #9c6c1e;
+  border-color: #f0dfbe;
+  background: #fcf6e9;
+}
+
+@media (max-width: 900px) {
+  .role-guide-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .team-table {
+    min-width: 0;
+  }
+
+  .team-table thead {
+    display: none;
+  }
+
+  .team-table,
+  .team-table tbody,
+  .team-table tr,
+  .team-table td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .team-table tbody tr {
+    padding: 12px 16px;
+    border-bottom: 1px solid #eceef4;
+  }
+
+  .team-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .team-table td,
+  .team-table td:first-child {
+    min-height: 0;
+    padding: 6px 0;
+    border-bottom: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    white-space: normal;
+    text-align: right;
+  }
+
+  .team-table td::before {
+    content: attr(data-label);
+    color: #9396a6;
+    font-size: 10px;
+    font-weight: 650;
+    text-align: left;
+    flex: 0 0 auto;
+  }
+
+  .team-table td[data-label="Member"] {
+    padding-bottom: 10px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid #f2f3f7;
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .team-table td[data-label="Member"]::before {
+    display: none;
+  }
+
+  .team-email-cell {
+    overflow-wrap: anywhere;
+  }
+
+  .role-control-cell {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}
+
+/* ===== Startup v2: Invites, Audit, Integrations, Sprints, PR Links, Attachments ===== */
+
+.auth-tabs-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.admin-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 1px solid #e7e9f0;
+}
+
+.admin-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-card {
+  padding-bottom: 18px;
+}
+
+.admin-form {
+  padding: 16px 20px 0;
+}
+
+.invite-form {
+  display: grid;
+  grid-template-columns: 1.8fr 0.9fr 1fr auto;
+  align-items: end;
+  gap: 12px;
+  padding: 16px 20px 0;
+}
+
+.invite-form label {
+  display: grid;
+  gap: 6px;
+  color: #5f6071;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.invite-form input,
+.invite-form select {
+  height: 37px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  color: #3d3e50;
+  border: 1px solid #e3e5ec;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+}
+
+.invite-link-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 20px 0;
+  padding: 10px 12px;
+  border: 1px solid #dcd7f6;
+  border-radius: 8px;
+  background: #f7f6fe;
+}
+
+.invite-link-box small {
+  display: block;
+  margin-bottom: 4px;
+  color: #5b51b8;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.invite-link-box code {
+  display: block;
+  color: #343548;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.invite-status {
+  display: inline-flex;
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+
+.invite-pending { color: #ae7f30; background: #fbf5e9; }
+.invite-accepted { color: #3f8a6e; background: #edf7f2; }
+.invite-revoked,
+.invite-expired { color: #c25761; background: #fdf0f1; }
+
+.audit-action-code {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #f1f2f7;
+  color: #4f44bd;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.checkbox-row {
+  display: flex !important;
+  align-items: center;
+  gap: 9px !important;
+  cursor: pointer;
+}
+
+.checkbox-row input[type="checkbox"] {
+  width: 15px !important;
+  height: 15px;
+  accent-color: #6256cf;
+}
+
+/* Sprints */
+.sprints-page {
+  display: grid;
+  gap: 18px;
+}
+
+.sprints-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sprints-summary-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sprint-pill {
+  padding: 6px 11px;
+  border: 1px solid #e7e9f0;
+  border-radius: 99px;
+  background: #fff;
+  color: #6f7385;
+  font-size: 11px;
+}
+
+.sprint-pill strong {
+  color: #2f3042;
+  margin-right: 3px;
+}
+
+.sprints-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.sprint-card {
+  padding: 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.sprint-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.sprint-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sprint-title-row h3 {
+  margin: 0;
+  color: #2f3042;
+  font-size: 15px;
+  font-weight: 680;
+}
+
+.sprint-goal {
+  margin: 6px 0 0;
+  color: #6f7385;
+  font-size: 12px;
+}
+
+.sprint-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  color: #9396a6;
+  font-size: 11px;
+}
+
+.sprint-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sprint-status {
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.sprint-planned { color: #5082c2; background: #eef4fc; }
+.sprint-active { color: #3f8a6e; background: #edf7f2; }
+.sprint-completed { color: #6e7285; background: #f0f1f6; }
+
+.sprint-progress {
+  display: grid;
+  gap: 7px;
+}
+
+.sprint-empty-issues {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed #dcdfea;
+  border-radius: 8px;
+  text-align: center;
+  color: #9396a6;
+  font-size: 11px;
+}
+
+.sprint-issue-list {
+  display: grid;
+  gap: 6px;
+}
+
+.sprint-issue-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #eef0f5;
+  border-radius: 8px;
+  background: #fafbfe;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.sprint-issue-row:hover {
+  border-color: #cfcbed;
+  background: #f5f4fe;
+}
+
+.sprint-issue-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #3a3c4f;
+  font-size: 12px;
+  font-weight: 560;
+}
+
+.points-pill {
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #efedfc;
+  color: #5a4ec4;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* PR Links & Attachments in Drawer */
+.drawer-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pr-link-form {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  margin-top: 8px;
+  border: 1px solid #e7e9f0;
+  border-radius: 8px;
+  background: #fafbfe;
+}
+
+.pr-link-form input,
+.pr-link-form select {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #e0e3ec;
+  border-radius: 6px;
+  font-size: 11px;
+  background: #fff;
+  color: #3a3c4f;
+}
+
+.pr-link-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 6px;
+}
+
+.pr-links-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.pr-link-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #eceef4;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 11px;
+}
+
+.pr-link-item a {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #463ba8;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.pr-link-item a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pr-icon-open { color: #3f8a6e; }
+.pr-icon-merged { color: #6256cf; }
+.pr-icon-closed { color: #c25761; }
+
+.pr-status {
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.pr-open { color: #3f8a6e; background: #edf7f2; }
+.pr-merged { color: #584bc9; background: #f0effc; }
+.pr-closed { color: #c25761; background: #fdf0f1; }
+
+.attachments-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.upload-dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  border: 1px dashed #c8c4ec;
+  border-radius: 9px;
+  background: #faf9fe;
+  color: #5b4fc4;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.upload-dropzone:hover {
+  background: #f2f0fc;
+}
+
+.attachments-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.attachment-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #eceef4;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.attachment-thumb {
+  width: 48px;
+  height: 36px;
+  border-radius: 5px;
+  overflow: hidden;
+  flex: 0 0 48px;
+  border: 1px solid #eceef4;
+}
+
+.attachment-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.attachment-meta {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.attachment-name {
+  color: #3d3e50;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.attachment-name:hover {
+  color: #5a4ec4;
+}
+
+.attachment-meta small {
+  color: #9396a6;
+  font-size: 10px;
+}
+
+@media (max-width: 900px) {
+  .invite-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .sprint-card-head {
+    flex-direction: column;
+  }
+
+  .sprint-issue-row {
+    flex-wrap: wrap;
+  }
+
+  .invite-link-box {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pr-link-row {
+    grid-template-columns: 1fr;
+  }
+}

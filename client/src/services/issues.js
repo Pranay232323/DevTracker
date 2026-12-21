@@ -56,6 +56,74 @@ export async function fetchTeamMembers() {
   return data.users
 }
 
+export async function updateTeamMemberRole(id, role) {
+  const { data } = await api.patch(`/auth/team/${id}/role`, { role })
+  return data.user
+}
+
+// Invites
+export async function fetchInvites() {
+  const { data } = await api.get('/auth/invites')
+  return data.invites
+}
+
+export async function createInvite(payload) {
+  const { data } = await api.post('/auth/invites', payload)
+  return data
+}
+
+export async function revokeInvite(id) {
+  const { data } = await api.delete(`/auth/invites/${id}`)
+  return data.invite
+}
+
+export async function acceptInvite(payload) {
+  const { data } = await api.post('/auth/accept-invite', payload)
+  return data
+}
+
+// Audit Logs (Admin)
+export async function fetchAuditLogs(params = {}) {
+  const { data } = await api.get('/audit', { params })
+  return data.logs
+}
+
+// Integrations (Admin)
+export async function fetchIntegrationSettings() {
+  const { data } = await api.get('/integrations/settings')
+  return data.settings
+}
+
+export async function updateIntegrationSettings(payload) {
+  const { data } = await api.patch('/integrations/settings', payload)
+  return data.settings
+}
+
+export async function sendTestWebhook() {
+  const { data } = await api.post('/integrations/test-webhook')
+  return data
+}
+
+// Sprints
+export async function getSprints(params = {}) {
+  const { data } = await api.get('/sprints', { params })
+  return data.sprints
+}
+
+export async function createSprint(payload) {
+  const { data } = await api.post('/sprints', payload)
+  return data.sprint
+}
+
+export async function updateSprint(id, changes) {
+  const { data } = await api.patch(`/sprints/${id}`, changes)
+  return data.sprint
+}
+
+export async function deleteSprint(id) {
+  await api.delete(`/sprints/${id}`)
+}
+
 // Projects
 export async function getProjects() {
   const { data } = await api.get('/projects')
@@ -128,5 +196,35 @@ export async function addComment(id, payload) {
 
 export async function deleteComment(id, commentId) {
   const { data } = await api.delete(`/issues/${id}/comments/${commentId}`)
+  return data.issue
+}
+
+// Attachments & PR Links
+export async function listAttachments(issueId) {
+  const { data } = await api.get(`/issues/${issueId}/attachments`)
+  return data.attachments
+}
+
+export async function uploadAttachment(issueId, payload) {
+  const { data } = await api.post(`/issues/${issueId}/attachments`, payload)
+  return data.attachment
+}
+
+export async function deleteAttachment(issueId, attachmentId) {
+  await api.delete(`/issues/${issueId}/attachments/${attachmentId}`)
+}
+
+export function getAttachmentUrl(issueId, attachmentId) {
+  const base = `${import.meta.env.VITE_API_URL || '/api'}`.replace(/\/$/, '')
+  return `${base}/issues/${issueId}/attachments/${attachmentId}`
+}
+
+export async function addPrLink(issueId, payload) {
+  const { data } = await api.post(`/issues/${issueId}/pr-links`, payload)
+  return data.issue
+}
+
+export async function deletePrLink(issueId, linkId) {
+  const { data } = await api.delete(`/issues/${issueId}/pr-links/${linkId}`)
   return data.issue
 }

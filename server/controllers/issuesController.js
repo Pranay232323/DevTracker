@@ -1,7 +1,20 @@
 const Issue = require("../models/Issue");
 const Project = require("../models/Project");
 const Notification = require("../models/Notification");
+const Attachment = require("../models/Attachment");
+const User = require("../models/User");
 const AppError = require("../utils/AppError");
+const { emitWebhookEvent, recordAudit } = require("../utils/audit");
+
+const ALLOWED_MIME_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "text/plain",
+  "application/json",
+];
+const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024;
 
 const PRIORITY_RANK = { High: 3, Medium: 2, Low: 1 };
 
@@ -54,6 +67,14 @@ function buildUpdatePayload(body) {
 
   if (Object.prototype.hasOwnProperty.call(body, "project")) {
     payload.project = body.project || null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "sprint")) {
+    payload.sprint = body.sprint || null;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(body, "estimate")) {
+    payload.estimate = body.estimate === null || body.estimate === "" ? null : Number(body.estimate);
   }
 
   if (Object.prototype.hasOwnProperty.call(body, "labels")) {
@@ -136,10 +157,15 @@ async function allocateIssueKey(projectId) {
 }
 
 async function getIssues(req, res) {
-  const { status, priority, type, assignee, label, project, search, sort } = req.query;
+  const { status, priority, type, assignee, label, project, sprint, search, sort, page, limit } = req.query;
   const filter = {};
 
   if (project) filter.project = project;
+  if (sprint === "__backlog__") {
+    filter.sprint = null;
+  } else if (sprint) {
+    filter.sprint = sprint;
+  }
   if (status) filter.status = status;
   if (priority) filter.priority = priority;
   if (type) filter.type = type;
@@ -176,9 +202,26 @@ async function getIssues(req, res) {
     dueDate: { dueDate: 1, updatedAt: -1 },
   };
 
-  let issues = await Issue.find(filter)
+  let queryBuilder = Issue.find(filter)
     .populate("project", "name key color")
+    .populate("sprint", "name status")
     .sort(sortMap[sort] || { updatedAt: -1 });
+
+  let pagination = null;
+  if (page || limit) {
+    const pageNum = Math.max(Number(page) || 1, 1);
+    const limitNum = Math.min(Math.max(Number(limit) || 25, 1), 100);
+    const total = await Issue.countDocuments(filter);
+    queryBuilder = queryBuilder.skip((pageNum - 1) * limitNum).limit(limitNum);
+    pagination = {
+      page: pageNum,
+      limit: limitNum,
+      total,
+      totalPages: Math.max(Math.ceil(total / limitNum), 1),
+    };
+  }
+
+  let issues = await queryBuilder;
 
   if (sort === "priority") {
     issues = issues.sort(
@@ -186,7 +229,7 @@ async function getIssues(req, res) {
     );
   }
 
-  res.json({ issues });
+  res.json(pagination ? { issues, pagination } : { issues });
 }
 
 async function getIssueStats(req, res) {
@@ -224,7 +267,9 @@ async function getIssueStats(req, res) {
 }
 
 async function getIssue(req, res) {
-  const issue = await Issue.findById(req.params.id).populate("project", "name key color");
+  const issue = await Issue.findById(req.params.id)
+    .populate("project", "name key color")
+    .populate("sprint", "name status");
   if (!issue) throw new AppError("Issue not found", 404);
   res.json({ issue });
 }
@@ -247,7 +292,9 @@ async function createIssue(req, res) {
   ];
 
   const created = await Issue.create(payload);
-  const issue = await Issue.findById(created._id).populate("project", "name key color");
+  const issue = await Issue.findById(created._id)
+    .populate("project", "name key color")
+    .populate("sprint", "name status");
 
   if (issue.assignee) {
     await emitNotification({
@@ -255,6 +302,14 @@ async function createIssue(req, res) {
       actor,
       issue,
       message: `${actor} assigned you to ${issue.issueKey || "a new issue"}: ${issue.title}`,
+    });
+  }
+
+  if (issue.priority === "High") {
+    emitWebhookEvent({
+      event: "issue.high_priority_created",
+      text: `High-priority ${issue.type}: ${issue.issueKey || ""} ${issue.title} (by ${actor})`,
+      payload: { issueId: issue._id, issueKey: issue.issueKey, priority: issue.priority },
     });
   }
 
@@ -316,10 +371,16 @@ async function bulkUpdateIssues(req, res) {
   const actor = getActorName(req, req.body.actor);
 
   if (action === "delete") {
-    if (req.user && req.user.role === "Member") {
-      // Allow members or restrict? Let members bulk-delete only if not Viewer; Admins always allowed
-    }
     const result = await Issue.deleteMany({ _id: { $in: ids } });
+    await Attachment.deleteMany({ issue: { $in: ids } });
+    await Notification.deleteMany({ issue: { $in: ids } });
+    await recordAudit({
+      actor,
+      actorId: req.user?._id || null,
+      action: "issue.bulk_deleted",
+      targetType: "issue",
+      summary: `Bulk-deleted ${result.deletedCount} issue(s)`,
+    });
     return res.json({ deletedCount: result.deletedCount });
   }
 
@@ -355,11 +416,23 @@ async function deleteIssue(req, res) {
   assertCanWrite(req);
   const issue = await Issue.findByIdAndDelete(req.params.id);
   if (!issue) throw new AppError("Issue not found", 404);
-  await Notification.deleteMany({ issue: issue._id });
+  await Promise.all([
+    Notification.deleteMany({ issue: issue._id }),
+    Attachment.deleteMany({ issue: issue._id }),
+  ]);
+  await recordAudit({
+    actor: getActorName(req),
+    actorId: req.user?._id || null,
+    action: "issue.deleted",
+    targetType: "issue",
+    targetId: issue._id,
+    summary: `Deleted issue ${issue.issueKey || ""} "${issue.title}"`,
+  });
   res.status(204).end();
 }
 
 async function addComment(req, res) {
+  assertCanWrite(req);
   const existing = await Issue.findById(req.params.id);
   if (!existing) throw new AppError("Issue not found", 404);
 
@@ -370,15 +443,31 @@ async function addComment(req, res) {
   existing.activity.push({ actor: author, action: "added a comment" });
 
   await existing.save();
-  const issue = await Issue.findById(existing._id).populate("project", "name key color");
+  const issue = await Issue.findById(existing._id)
+    .populate("project", "name key color")
+    .populate("sprint", "name status");
 
   const targets = new Set([issue.assignee, issue.reporter].filter(Boolean));
+  const mentionMatches = text.match(/@([a-zA-Z0-9_.-]{2,40})/g) || [];
+  if (mentionMatches.length > 0) {
+    const names = mentionMatches.map((m) => m.slice(1).toLowerCase());
+    const users = await User.find({}, "name");
+    for (const u of users) {
+      if (names.includes(u.name.toLowerCase())) {
+        targets.add(u.name);
+      }
+    }
+  }
+
   for (const target of targets) {
+    const mentioned = mentionMatches.some((m) => m.slice(1).toLowerCase() === target.toLowerCase());
     await emitNotification({
       recipient: target,
       actor: author,
       issue,
-      message: `${author} commented on "${issue.title}"`,
+      message: mentioned
+        ? `${author} mentioned you on "${issue.title}"`
+        : `${author} commented on "${issue.title}"`,
     });
   }
 
@@ -395,8 +484,143 @@ async function deleteComment(req, res) {
 
   comment.deleteOne();
   await existing.save();
-  const issue = await Issue.findById(existing._id).populate("project", "name key color");
+  const issue = await Issue.findById(existing._id)
+    .populate("project", "name key color")
+    .populate("sprint", "name status");
   res.json({ issue });
+}
+
+async function listAttachments(req, res) {
+  const attachments = await Attachment.find({ issue: req.params.id }).sort({ createdAt: -1 });
+  res.json({ attachments });
+}
+
+async function uploadAttachment(req, res) {
+  assertCanWrite(req);
+  const issue = await Issue.findById(req.params.id);
+  if (!issue) throw new AppError("Issue not found", 404);
+
+  const { filename, mimeType, data } = req.body;
+  if (!ALLOWED_MIME_TYPES.includes(mimeType)) {
+    throw new AppError("Unsupported file type. Allowed: PNG, JPEG, WebP, GIF, TXT, JSON.", 400);
+  }
+  const cleanBase64 = String(data || "").replace(/^data:[^;]+;base64,/, "");
+  const buffer = Buffer.from(cleanBase64, "base64");
+  if (!buffer.length || buffer.length > MAX_ATTACHMENT_BYTES) {
+    throw new AppError("Attachment must be between 1 byte and 2 MB.", 400);
+  }
+
+  // Verify magic bytes for image uploads to prevent MIME spoofing
+  const isPng = buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isGif = buffer.length >= 6 && ["GIF87a", "GIF89a"].includes(buffer.subarray(0, 6).toString("ascii"));
+  const isWebp =
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP";
+
+  if (
+    (mimeType === "image/png" && !isPng) ||
+    (mimeType === "image/jpeg" && !isJpeg) ||
+    (mimeType === "image/gif" && !isGif) ||
+    (mimeType === "image/webp" && !isWebp)
+  ) {
+    throw new AppError("File content does not match the declared image MIME type.", 400);
+  }
+
+  const safeFilename = filename.replace(/[\\/\0\r\n"]/g, "_").trim().slice(0, 120) || "attachment";
+  const uploadedBy = getActorName(req, req.body.uploadedBy);
+  const attachment = await Attachment.create({
+    issue: issue._id,
+    filename: safeFilename,
+    mimeType,
+    size: buffer.length,
+    data: cleanBase64,
+    uploadedBy,
+  });
+
+  issue.attachmentCount = await Attachment.countDocuments({ issue: issue._id });
+  issue.activity.push({ actor: uploadedBy, action: `attached file "${attachment.filename}"` });
+  await issue.save();
+
+  res.status(201).json({
+    attachment: {
+      _id: attachment._id,
+      issue: attachment.issue,
+      filename: attachment.filename,
+      mimeType: attachment.mimeType,
+      size: attachment.size,
+      uploadedBy: attachment.uploadedBy,
+      createdAt: attachment.createdAt,
+    },
+  });
+}
+
+async function downloadAttachment(req, res) {
+  const attachment = await Attachment.findOne({
+    _id: req.params.attachmentId,
+    issue: req.params.id,
+  }).select("+data");
+  if (!attachment) throw new AppError("Attachment not found", 404);
+
+  const buffer = Buffer.from(attachment.data, "base64");
+  res.setHeader("Content-Type", attachment.mimeType);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+  res.setHeader(
+    "Content-Disposition",
+    `${attachment.mimeType.startsWith("image/") ? "inline" : "attachment"}; filename="${attachment.filename.replace(/["\\\r\n]/g, "_")}"`,
+  );
+  res.send(buffer);
+}
+
+async function deleteAttachment(req, res) {
+  assertCanWrite(req);
+  const attachment = await Attachment.findOneAndDelete({
+    _id: req.params.attachmentId,
+    issue: req.params.id,
+  });
+  if (!attachment) throw new AppError("Attachment not found", 404);
+
+  const count = await Attachment.countDocuments({ issue: req.params.id });
+  await Issue.findByIdAndUpdate(req.params.id, { $set: { attachmentCount: count } });
+  res.status(204).end();
+}
+
+async function addPrLink(req, res) {
+  assertCanWrite(req);
+  const issue = await Issue.findById(req.params.id);
+  if (!issue) throw new AppError("Issue not found", 404);
+
+  const actor = getActorName(req, req.body.actor);
+  const url = req.body.url.trim();
+  const title = req.body.title.trim().slice(0, 120);
+  const status = req.body.status || "Open";
+
+  issue.prLinks.push({ title, url, status });
+  issue.activity.push({ actor, action: `linked PR "${title}"` });
+  await issue.save();
+
+  const populated = await Issue.findById(issue._id)
+    .populate("project", "name key color")
+    .populate("sprint", "name status");
+  res.status(201).json({ issue: populated });
+}
+
+async function deletePrLink(req, res) {
+  assertCanWrite(req);
+  const issue = await Issue.findById(req.params.id);
+  if (!issue) throw new AppError("Issue not found", 404);
+
+  const link = issue.prLinks.id(req.params.linkId);
+  if (!link) throw new AppError("PR link not found", 404);
+
+  link.deleteOne();
+  await issue.save();
+  const populated = await Issue.findById(issue._id)
+    .populate("project", "name key color")
+    .populate("sprint", "name status");
+  res.json({ issue: populated });
 }
 
 module.exports = {
@@ -409,4 +633,10 @@ module.exports = {
   deleteIssue,
   addComment,
   deleteComment,
+  listAttachments,
+  uploadAttachment,
+  downloadAttachment,
+  deleteAttachment,
+  addPrLink,
+  deletePrLink,
 };

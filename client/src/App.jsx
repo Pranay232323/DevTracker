@@ -16,28 +16,34 @@ import {
   Menu,
   Plus,
   Search,
+  ShieldCheck,
   Trash2,
   User,
   UserPlus,
   X,
+  Zap,
 } from 'lucide-react'
 import {
   addComment,
   bulkUpdateIssues,
   createIssue,
   createProject,
+  createSprint,
   deleteComment,
   deleteIssue,
+  deleteSprint,
   fetchMe,
   fetchTeamMembers,
   getIssues,
   getNotifications,
   getProjects,
+  getSprints,
   getStoredToken,
   markAllNotificationsRead,
   markNotificationRead,
   setStoredToken,
   updateIssue,
+  updateSprint,
 } from './services/issues'
 import { DashboardOverview } from './components/DashboardOverview'
 import { IssueTable } from './components/IssueTable'
@@ -48,6 +54,8 @@ import { AuthModal } from './components/AuthModal'
 import { ProjectModal } from './components/ProjectModal'
 import { NotificationsPopover } from './components/NotificationsPopover'
 import { CommandPalette } from './components/CommandPalette'
+import { TeamManagement } from './components/TeamManagement'
+import { SprintsView } from './components/SprintsView'
 import {
   DEFAULT_TEAM,
   exportIssuesToCsv,
@@ -89,6 +97,8 @@ function loadStoredUser(team) {
 
 const emptyDraft = {
   project: '',
+  sprint: '',
+  estimate: '',
   title: '',
   description: '',
   type: 'Bug',
@@ -102,9 +112,17 @@ const emptyDraft = {
 }
 
 function App() {
+  const initialInviteToken = useMemo(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('invite') || ''
+    } catch {
+      return ''
+    }
+  }, [])
   const [authUser, setAuthUser] = useState(null)
-  const [showAuthModal, setShowAuthModal] = useState(false)
+  const [showAuthModal, setShowAuthModal] = useState(Boolean(initialInviteToken))
   const [projects, setProjects] = useState([])
+  const [sprints, setSprints] = useState([])
   const [activeProjectId, setActiveProjectId] = useState('')
   const [showProjectModal, setShowProjectModal] = useState(false)
   const [creatingProject, setCreatingProject] = useState(false)
@@ -141,6 +159,8 @@ function App() {
 
   const currentUser = authUser?.name || guestUser
   const isReadOnly = authUser?.role === 'Viewer'
+  const isAdmin = authUser?.role === 'Admin'
+  const activePage = page === 'team' && !isAdmin ? 'dashboard' : page
 
   useEffect(() => {
     try {
@@ -185,13 +205,15 @@ function App() {
 
   const loadWorkspaceData = useCallback(async () => {
     try {
-      const [issueItems, projectItems, teamItems] = await Promise.all([
+      const [issueItems, projectItems, teamItems, sprintItems] = await Promise.all([
         getIssues(),
         getProjects().catch(() => []),
         fetchTeamMembers().catch(() => []),
+        getSprints().catch(() => []),
       ])
       setIssues(issueItems)
       setProjects(projectItems)
+      setSprints(sprintItems)
       if (teamItems.length > 0) {
         setTeam((prev) => Array.from(new Set([...prev, ...teamItems.map((u) => u.name)])))
       }
@@ -219,11 +241,13 @@ function App() {
       getIssues(),
       getProjects().catch(() => []),
       fetchTeamMembers().catch(() => []),
+      getSprints().catch(() => []),
     ])
-      .then(([issueItems, projectItems, teamItems]) => {
+      .then(([issueItems, projectItems, teamItems, sprintItems]) => {
         if (!active) return
         setIssues(issueItems)
         setProjects(projectItems)
+        setSprints(sprintItems)
         if (teamItems.length > 0) {
           setTeam((prev) => Array.from(new Set([...prev, ...teamItems.map((u) => u.name)])))
         }
@@ -392,6 +416,8 @@ function App() {
     }
     setDraft({
       project: issue.project?._id || issue.project || '',
+      sprint: issue.sprint?._id || issue.sprint || '',
+      estimate: issue.estimate ?? '',
       title: issue.title,
       description: issue.description,
       type: issue.type || 'Bug',
@@ -421,6 +447,8 @@ function App() {
     event.preventDefault()
     const payload = {
       project: draft.project || null,
+      sprint: draft.sprint || null,
+      estimate: draft.estimate === '' || draft.estimate === null ? null : Number(draft.estimate),
       title: draft.title.trim(),
       description: draft.description.trim(),
       type: draft.type,
@@ -552,15 +580,59 @@ function App() {
     setStoredToken(token)
     setAuthUser(user)
     setShowAuthModal(false)
+    if (window.location.search.includes('invite=')) {
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+    if (user.role !== 'Admin' && page === 'team') {
+      setPage('dashboard')
+    }
     if (!team.includes(user.name)) {
       setTeam((prev) => [...prev, user.name])
     }
     showNotice('success', `Signed in as ${user.name} (${user.role}).`)
   }
 
+  async function handleCreateSprint(payload) {
+    try {
+      const sprint = await createSprint(payload)
+      setSprints((prev) => [sprint, ...prev])
+      showNotice('success', `Created sprint "${sprint.name}".`)
+    } catch (error) {
+      showNotice('error', getErrorMessage(error))
+      throw error
+    }
+  }
+
+  async function handleUpdateSprint(id, changes) {
+    try {
+      const updated = await updateSprint(id, changes)
+      setSprints((prev) => prev.map((s) => (s._id === updated._id ? { ...s, ...updated } : s)))
+      showNotice('success', `Sprint updated to ${updated.status}.`)
+    } catch (error) {
+      showNotice('error', getErrorMessage(error))
+    }
+  }
+
+  async function handleDeleteSprint(sprint) {
+    if (!window.confirm(`Delete sprint "${sprint.name}"? Issues will move back to Backlog.`)) return
+    try {
+      await deleteSprint(sprint._id)
+      setSprints((prev) => prev.filter((s) => s._id !== sprint._id))
+      setIssues((prev) =>
+        prev.map((i) => (String(i.sprint?._id || i.sprint || '') === sprint._id ? { ...i, sprint: null } : i)),
+      )
+      showNotice('success', `Deleted sprint "${sprint.name}".`)
+    } catch (error) {
+      showNotice('error', getErrorMessage(error))
+    }
+  }
+
   function handleSignOut() {
     setStoredToken(null)
     setAuthUser(null)
+    if (page === 'team') {
+      setPage('dashboard')
+    }
     showNotice('success', 'Signed out.')
   }
 
@@ -610,7 +682,19 @@ function App() {
       title: activeProject ? `${activeProject.key} board` : 'Kanban board',
       subtitle: 'Drag cards between columns to move work from Open to Resolved.',
     },
-  }[page]
+    sprints: {
+      crumb: 'Sprints',
+      eyebrow: 'AGILE PLANNING',
+      title: activeProject ? `${activeProject.key} sprints` : 'Sprints & cycles',
+      subtitle: 'Plan time-boxed cycles, track story points, and monitor delivery progress.',
+    },
+    team: {
+      crumb: 'Team & Roles',
+      eyebrow: 'ADMINISTRATION',
+      title: 'Team management',
+      subtitle: 'Manage roles, invite teammates, inspect audit logs, and configure integrations.',
+    },
+  }[activePage]
 
   return (
     <div className="app-shell">
@@ -631,33 +715,49 @@ function App() {
         <div className="nav-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
           <button
-            className={page === 'dashboard' ? 'nav-item active' : 'nav-item'}
+            className={activePage === 'dashboard' ? 'nav-item active' : 'nav-item'}
             onClick={() => { setPage('dashboard'); setSidebarOpen(false) }}
             type="button"
           >
             <LayoutDashboard size={18} /> Overview
           </button>
           <button
-            className={page === 'mine' ? 'nav-item active' : 'nav-item'}
+            className={activePage === 'mine' ? 'nav-item active' : 'nav-item'}
             onClick={() => { setPage('mine'); setSelectedIds([]); setSidebarOpen(false) }}
             type="button"
           >
             <User size={18} /> My tasks <span className="nav-count">{myTasks.length}</span>
           </button>
           <button
-            className={page === 'issues' ? 'nav-item active' : 'nav-item'}
+            className={activePage === 'issues' ? 'nav-item active' : 'nav-item'}
             onClick={() => { setPage('issues'); setSelectedIds([]); setSidebarOpen(false) }}
             type="button"
           >
             <ListFilter size={18} /> All issues <span className="nav-count">{counts.total}</span>
           </button>
           <button
-            className={page === 'board' ? 'nav-item active' : 'nav-item'}
+            className={activePage === 'board' ? 'nav-item active' : 'nav-item'}
             onClick={() => { setPage('board'); setSelectedIds([]); setSidebarOpen(false) }}
             type="button"
           >
             <Kanban size={18} /> Board <span className="nav-count">{counts.open + counts.inProgress}</span>
           </button>
+          <button
+            className={activePage === 'sprints' ? 'nav-item active' : 'nav-item'}
+            onClick={() => { setPage('sprints'); setSelectedIds([]); setSidebarOpen(false) }}
+            type="button"
+          >
+            <Zap size={18} /> Sprints <span className="nav-count">{sprints.filter((s) => s.status === 'Active').length}</span>
+          </button>
+          {isAdmin && (
+            <button
+              className={activePage === 'team' ? 'nav-item active' : 'nav-item'}
+              onClick={() => { setPage('team'); setSelectedIds([]); setSidebarOpen(false) }}
+              type="button"
+            >
+              <ShieldCheck size={18} /> Team &amp; roles
+            </button>
+          )}
         </nav>
 
         <div className="nav-section-head">
@@ -846,7 +946,7 @@ function App() {
               <p>{pageMeta.subtitle}</p>
             </div>
             <div className="heading-actions">
-              {(page === 'issues' || page === 'mine') && filteredIssues.length > 0 && (
+              {(activePage === 'issues' || activePage === 'mine') && filteredIssues.length > 0 && (
                 <button
                   className="button button-quiet"
                   type="button"
@@ -855,7 +955,7 @@ function App() {
                   <Download size={15} /> Export CSV
                 </button>
               )}
-              {!isReadOnly && (
+              {!isReadOnly && activePage !== 'team' && (
                 <button
                   className="button button-primary create-button"
                   onClick={() => openCreate('Open')}
@@ -878,7 +978,28 @@ function App() {
             </div>
           )}
 
-          {page === 'dashboard' && (
+          {activePage === 'sprints' && (
+            <SprintsView
+              sprints={sprints}
+              issues={projectScopedIssues}
+              projects={projects}
+              activeProjectId={activeProjectId}
+              isReadOnly={isReadOnly}
+              onCreateSprint={handleCreateSprint}
+              onUpdateSprint={handleUpdateSprint}
+              onDeleteSprint={handleDeleteSprint}
+              onOpenIssue={openDetails}
+            />
+          )}
+
+          {activePage === 'team' && isAdmin && (
+            <TeamManagement
+              currentUser={authUser}
+              onMembersChanged={loadWorkspaceData}
+            />
+          )}
+
+          {activePage === 'dashboard' && (
             <DashboardOverview
               issues={projectScopedIssues}
               counts={counts}
@@ -894,7 +1015,7 @@ function App() {
             />
           )}
 
-          {(page === 'issues' || page === 'mine' || page === 'board') && (
+          {(activePage === 'issues' || activePage === 'mine' || activePage === 'board') && (
             <section className={page === 'board' ? 'board-section' : 'panel issues-panel'}>
               <div className={page === 'board' ? 'panel filter-toolbar board-toolbar' : 'filter-toolbar'}>
                 <label className="search-field">
@@ -1044,13 +1165,16 @@ function App() {
         <IssueDetailDrawer
           issue={selectedIssue}
           team={allAssignees}
+          sprints={sprints}
           currentUser={currentUser}
+          isReadOnly={isReadOnly}
           onClose={() => setSelectedIssueId(null)}
           onEdit={openEdit}
           onDelete={removeIssue}
           onQuickUpdate={(issue, changes) => quickUpdateIssue(issue, changes)}
           onAddComment={handleAddComment}
           onDeleteComment={handleDeleteComment}
+          onIssueReplaced={(updated) => setIssues((current) => current.map((i) => (i._id === updated._id ? updated : i)))}
         />
       )}
 
@@ -1061,6 +1185,7 @@ function App() {
           setDraft={setDraft}
           team={allAssignees}
           projects={projects}
+          sprints={sprints}
           onClose={() => setModalMode(null)}
           onSubmit={submitIssue}
           saving={saving}
@@ -1077,6 +1202,7 @@ function App() {
 
       {showAuthModal && (
         <AuthModal
+          initialInviteToken={initialInviteToken}
           onAuthenticated={handleAuthenticated}
           onClose={() => setShowAuthModal(false)}
         />
@@ -1086,6 +1212,7 @@ function App() {
         <CommandPalette
           issues={issues}
           projects={projects}
+          isAdmin={isAdmin}
           onClose={() => setShowPalette(false)}
           onNavigate={setPage}
           onSelectProject={(projectId) => { setActiveProjectId(projectId); setSelectedIds([]) }}

@@ -1,6 +1,13 @@
 const Project = require("../models/Project");
 const Issue = require("../models/Issue");
 const AppError = require("../utils/AppError");
+const { recordAudit } = require("../utils/audit");
+
+function assertCanWrite(req) {
+  if (req.user && req.user.role === "Viewer") {
+    throw new AppError("Viewers have read-only access and cannot modify projects", 403);
+  }
+}
 
 async function getProjects(_req, res) {
   const projects = await Project.find({}).sort({ createdAt: 1 });
@@ -28,6 +35,7 @@ async function getProjects(_req, res) {
 }
 
 async function createProject(req, res) {
+  assertCanWrite(req);
   const key = req.body.key.trim().toUpperCase();
   const existing = await Project.findOne({ key });
   if (existing) {
@@ -43,12 +51,22 @@ async function createProject(req, res) {
     members: req.user ? [req.user._id] : [],
   });
 
+  await recordAudit({
+    actor: req.user?.name || "Team Member",
+    actorId: req.user?._id || null,
+    action: "project.created",
+    targetType: "project",
+    targetId: project._id,
+    summary: `Created project ${project.key} — ${project.name}`,
+  });
+
   res.status(201).json({
     project: { ...project.toObject(), issueCount: 0, openCount: 0 },
   });
 }
 
 async function updateProject(req, res) {
+  assertCanWrite(req);
   const updates = {};
   for (const field of ["name", "description", "color"]) {
     if (Object.prototype.hasOwnProperty.call(req.body, field)) {
@@ -64,9 +82,18 @@ async function updateProject(req, res) {
 }
 
 async function deleteProject(req, res) {
+  assertCanWrite(req);
   const project = await Project.findByIdAndDelete(req.params.id);
   if (!project) throw new AppError("Project not found", 404);
   await Issue.updateMany({ project: project._id }, { $set: { project: null } });
+  await recordAudit({
+    actor: req.user?.name || "Team Member",
+    actorId: req.user?._id || null,
+    action: "project.deleted",
+    targetType: "project",
+    targetId: project._id,
+    summary: `Deleted project ${project.key} — ${project.name}`,
+  });
   res.status(204).end();
 }
 

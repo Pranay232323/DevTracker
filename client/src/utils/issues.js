@@ -11,6 +11,13 @@ export const SORT_OPTIONS = [
 ]
 
 export const DEFAULT_TEAM = ['Pranay', 'Ananya', 'Rohan', 'Meera']
+export const SPRINT_STATUSES = ['Planned', 'Active', 'Completed']
+
+export function formatFileSize(bytes) {
+  if (!bytes || bytes < 1024) return `${bytes || 0} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
 
 export const PRIORITY_RANK = { High: 3, Medium: 2, Low: 1 }
 

@@ -1,0 +1,40 @@
+name: DevTrack CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: |
+          npm --prefix server ci
+          npm --prefix client ci
+
+      - name: Backend syntax checks
+        run: |
+          node --check server/index.js
+          node --check server/controllers/authController.js
+          node --check server/controllers/invitesController.js
+          node --check server/controllers/auditController.js
+          node --check server/controllers/sprintsController.js
+          node --check server/controllers/integrationsController.js
+          node --check server/controllers/issuesController.js
+          node --check server/controllers/projectsController.js
+
+      - name: Frontend lint
+        run: npm --prefix client run lint
+
+      - name: Frontend production build
+        run: npm --prefix client run build

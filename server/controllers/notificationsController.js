@@ -16,12 +16,15 @@ async function getNotifications(req, res) {
 }
 
 async function markRead(req, res) {
-  const notification = await Notification.findByIdAndUpdate(
-    req.params.id,
-    { read: true },
-    { new: true },
-  );
+  const notification = await Notification.findById(req.params.id);
   if (!notification) throw new AppError("Notification not found", 404);
+
+  if (req.user && notification.recipient.toLowerCase() !== req.user.name.toLowerCase()) {
+    throw new AppError("You cannot modify another user's notification", 403);
+  }
+
+  notification.read = true;
+  await notification.save();
   res.json({ notification });
 }
 
