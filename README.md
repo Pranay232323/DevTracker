@@ -19,6 +19,39 @@ DevTrack is a collaborative MERN-stack bug and issue management platform designe
 - **Backend**: Node.js, Express 5, Mongoose, `express-validator`, Helmet, CORS.
 - **Database**: MongoDB (including MongoDB Atlas).
 
+## AI-Assisted Development – Code0
+
+Code0 was used during the development and review of DevTrack as an AI engineering assistant.
+
+### 1. Backend Foundation
+Used Code0 to establish the initial Express.js backend foundation, including:
+- Express server setup
+- MongoDB connection configuration
+- Health-check API
+- Error-handling middleware
+- Basic backend project structure
+
+### 2. Codebase Architecture Analysis
+Used Code0 to inspect the existing MERN application and understand:
+- Frontend and backend architecture
+- API request flow
+- Database models and relationships
+- Controllers, routes and middleware
+- Authentication and authorization implementation
+
+### 3. Security Review
+Used Code0's review capabilities to investigate:
+- Unauthenticated API access
+- Notification ownership and privacy
+- Project membership enforcement
+
+The review identified potential access-control weaknesses and suggested minimal corrective measures.
+
+### 4. Independent Verification
+Reviewed Code0's findings against the existing source code and examined the proposed security improvements. The latest security changes were not fully verified because the MongoDB Atlas authentication check failed.
+
+
+
 ## Project layout
 
 ```text
